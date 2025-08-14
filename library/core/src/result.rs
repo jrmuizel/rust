@@ -1875,12 +1875,20 @@ const fn unwrap_failed<T>(_msg: &str, _error: &T) -> ! {
 /// `Result::Err` constructions in debug builds.
 #[doc(hidden)]
 #[rustc_diagnostic_item = "err_breakpoint"]
-#[inline(never)]
+#[inline(always)]
 #[cold]
 #[unstable(feature = "result_err_breakpoint", issue = "none")]
 #[rustc_const_unstable(feature = "result_err_breakpoint", issue = "none")]
 #[rustc_const_stable_indirect]
 pub const fn err_breakpoint() {
+    // This function intentionally does nothing - its only purpose is to provide
+    // a location for debuggers to set breakpoints when Result::Err is constructed.
+    err_breakpoint_inner();
+}
+
+#[inline(never)]
+#[cold]
+const fn err_breakpoint_inner() {
     // This function intentionally does nothing - its only purpose is to provide
     // a location for debuggers to set breakpoints when Result::Err is constructed.
 }
