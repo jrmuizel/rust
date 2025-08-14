@@ -2557,6 +2557,26 @@ pub const unsafe fn const_make_global(ptr: *mut u8) -> *const u8 {
     ptr
 }
 
+/// A non-inlined function that is called when an `Err` variant is constructed in debug builds.
+/// This provides a convenient place for debuggers to set breakpoints to catch error creation.
+///
+/// This is an intrinsic to ensure it cannot be inlined away by optimizations.
+/// It is marked with `#[rustc_nounwind]` to ensure it doesn't affect error handling.
+///
+/// # Safety
+///
+/// This function is safe to call and does nothing at runtime except provide a breakpoint
+/// opportunity for debuggers.
+#[rustc_diagnostic_item = "err_breakpoint"]
+#[unstable(feature = "core_intrinsics", issue = "none")]
+#[rustc_nounwind]
+#[rustc_intrinsic]
+#[inline(never)]
+pub fn err_breakpoint() {
+    // This function intentionally does nothing - it's only purpose is to provide
+    // a location for debuggers to set breakpoints when Result::Err is constructed.
+}
+
 /// Returns whether we should perform contract-checking at runtime.
 ///
 /// This is meant to be similar to the ub_checks intrinsic, in terms

@@ -12,7 +12,7 @@ use rustc_hir::lang_items::LangItem;
 use rustc_middle::bug;
 use rustc_middle::middle::region;
 use rustc_middle::thir::*;
-use rustc_middle::ty::{self, RvalueScopes, TyCtxt};
+use rustc_middle::ty::{self, RvalueScopes, Ty, TyCtxt};
 use tracing::instrument;
 
 use crate::thir::pattern::pat_from_hir;
@@ -208,6 +208,105 @@ impl<'tcx> ThirBuildCx<'tcx> {
         hir_id: HirId,
     ) -> Option<ty::CanonicalUserType<'tcx>> {
         crate::thir::util::user_args_applied_to_ty_of_hir_id(self.tcx, self.typeck_results, hir_id)
+    }
+
+    /// Checks if the given ADT construction is creating a `Result::Err` variant and
+    /// in debug builds, returns a THIR expression that calls the breakpoint function
+    /// followed by the original ADT construction.
+    fn maybe_wrap_err_with_breakpoint(
+        &mut self,
+        adt_expr: ExprKind<'tcx>,
+        adt_def: rustc_middle::ty::AdtDef<'tcx>,
+        variant_index: rustc_abi::VariantIdx,
+        span: rustc_span::Span,
+        expr_ty: Ty<'tcx>,
+        hir_id: rustc_hir::HirId,
+    ) -> ExprKind<'tcx> {
+        // Only inject breakpoint in debug builds and non-std crates
+        if !self.tcx.sess.opts.debug_assertions {
+            return adt_expr;
+        }
+
+        // Don't inject breakpoint in std library crates to avoid const fn issues
+        let crate_name = self.tcx.crate_name(self.body_owner.krate);
+        if matches!(crate_name.as_str(), "core" | "std" | "alloc" | "compiler_builtins") {
+            return adt_expr;
+        }
+
+        // Check if this is the Result::Err variant
+        if let Some(result_err_variant) = self.tcx.lang_items().result_err_variant() {
+            let err_def_id = adt_def.variant(variant_index).def_id;
+            if err_def_id == result_err_variant {
+                // Get the err_breakpoint intrinsic
+                if let Some(err_breakpoint_def_id) = self.tcx.get_diagnostic_item(rustc_span::sym::err_breakpoint) {
+                    // Get proper temp lifetime info
+                    let (temp_lifetime, backwards_incompatible) =
+                        self.rvalue_scopes.temporary_scope(self.region_scope_tree, hir_id.local_id);
+                    
+                    // Create the ADT expression first
+                    let adt_expr_id = self.thir.exprs.push(Expr {
+                        temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
+                        ty: expr_ty,
+                        span,
+                        kind: adt_expr,
+                    });
+
+                    // Create a call to the breakpoint function
+                    let breakpoint_fn_ty = self.tcx.type_of(err_breakpoint_def_id).skip_binder();
+                    
+                    // First create the function expression
+                    let fun_expr_id = self.thir.exprs.push(Expr {
+                        temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
+                        ty: breakpoint_fn_ty,
+                        span,
+                        kind: ExprKind::ZstLiteral {
+                            user_ty: None,
+                        },
+                    });
+                    
+                    // Then create the call expression
+                    let breakpoint_call_id = self.thir.exprs.push(Expr {
+                        temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
+                        ty: self.tcx.types.unit,
+                        span,
+                        kind: ExprKind::Call {
+                            ty: breakpoint_fn_ty,
+                            fun: fun_expr_id,
+                            args: Box::new([]),
+                            from_hir_call: false,
+                            fn_span: span,
+                        },
+                    });
+
+                    // Create a block that calls the breakpoint and then evaluates to the ADT
+                    let block_id = self.thir.blocks.push(Block {
+                        targeted_by_break: false,
+                        region_scope: rustc_middle::middle::region::Scope { 
+                            local_id: hir_id.local_id, 
+                            data: rustc_middle::middle::region::ScopeData::Node 
+                        },
+                        span,
+                        stmts: Box::new([
+                            self.thir.stmts.push(Stmt {
+                                kind: StmtKind::Expr {
+                                    scope: rustc_middle::middle::region::Scope { 
+                                        local_id: hir_id.local_id, 
+                                        data: rustc_middle::middle::region::ScopeData::Node 
+                                    },
+                                    expr: breakpoint_call_id,
+                                },
+                            })
+                        ]),
+                        expr: Some(adt_expr_id),
+                        safety_mode: BlockSafety::Safe,
+                    });
+
+                    return ExprKind::Block { block: block_id };
+                }
+            }
+        }
+
+        adt_expr
     }
 }
 

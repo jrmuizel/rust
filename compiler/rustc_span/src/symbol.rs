@@ -233,6 +233,7 @@ symbols! {
         Eq,
         Equal,
         Err,
+        err_breakpoint,
         Error,
         File,
         FileType,
