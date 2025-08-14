@@ -213,6 +213,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
     /// Checks if the given ADT construction is creating a `Result::Err` variant and
     /// in debug builds, returns a THIR expression that calls the breakpoint function
     /// followed by the original ADT construction.
+    #[allow(unused_variables)]
     fn maybe_wrap_err_with_breakpoint(
         &mut self,
         adt_expr: ExprKind<'tcx>,
@@ -222,14 +223,27 @@ impl<'tcx> ThirBuildCx<'tcx> {
         expr_ty: Ty<'tcx>,
         hir_id: rustc_hir::HirId,
     ) -> ExprKind<'tcx> {
-        // Only inject breakpoint in debug builds and non-std crates
+        // Only inject breakpoint in debug builds
         if !self.tcx.sess.opts.debug_assertions {
             return adt_expr;
         }
+        
+        // Don't inject breakpoints in const contexts to avoid const evaluation issues
+        if self.tcx.is_const_fn(self.body_owner) {
+            return adt_expr;
+        }
+        
+        // Also check if this is a const item or static item
+        match self.tcx.def_kind(self.body_owner) {
+            DefKind::Const | DefKind::Static { .. } | DefKind::AssocConst => {
+                return adt_expr;
+            }
+            _ => {}
+        }
 
-        // Don't inject breakpoint in std library crates to avoid const fn issues
-        let crate_name = self.tcx.crate_name(self.body_owner.krate);
-        if matches!(crate_name.as_str(), "core" | "std" | "alloc" | "compiler_builtins") {
+        // Only inject breakpoint in the local crate (user's code), not dependencies
+        // This avoids const fn issues in external crates and focuses on debugging user code
+        if self.body_owner.krate != rustc_hir::def_id::LOCAL_CRATE {
             return adt_expr;
         }
 
