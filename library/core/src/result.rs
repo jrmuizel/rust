@@ -536,7 +536,7 @@
 use crate::iter::{self, FusedIterator, TrustedLen};
 use crate::marker::Destruct;
 use crate::ops::{self, ControlFlow, Deref, DerefMut};
-use crate::{convert, fmt, hint, intrinsics};
+use crate::{convert, fmt, hint};
 
 /// `Result` is a type that represents either success ([`Ok`]) or failure ([`Err`]).
 ///
@@ -1871,9 +1871,6 @@ const fn unwrap_failed<T>(_msg: &str, _error: &T) -> ! {
 /// it cannot be inlined away by optimizations, providing a stable breakpoint target.
 /// It does nothing at runtime except provide a debugging opportunity.
 ///
-/// During const evaluation, this function is a no-op to avoid const stability issues.
-/// At runtime, it provides a stable breakpoint target for debuggers.
-///
 /// Debuggers can set a breakpoint on `core::result::err_breakpoint` to catch all
 /// `Result::Err` constructions in debug builds.
 #[doc(hidden)]
@@ -1883,13 +1880,8 @@ const fn unwrap_failed<T>(_msg: &str, _error: &T) -> ! {
 #[unstable(feature = "result_err_breakpoint", issue = "none")]
 #[rustc_const_unstable(feature = "result_err_breakpoint", issue = "none")]
 pub const fn err_breakpoint() {
-    // Use const_eval_select to behave differently in const vs runtime contexts
-    // During const evaluation: no-op (avoids const stability issues)
-    // At runtime: provides breakpoint target
-    const fn const_fn() {}
-    fn rt_fn() {}
-    
-    intrinsics::const_eval_select((), const_fn, rt_fn)
+    // This function intentionally does nothing - its only purpose is to provide
+    // a location for debuggers to set breakpoints when Result::Err is constructed.
 }
 
 /////////////////////////////////////////////////////////////////////////////

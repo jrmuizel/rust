@@ -235,6 +235,7 @@ symbols! {
         Err,
         err_breakpoint,
         Error,
+        result_err_breakpoint,
         File,
         FileType,
         FmtArgumentsNew,

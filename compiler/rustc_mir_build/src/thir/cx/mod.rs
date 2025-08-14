@@ -267,11 +267,24 @@ impl<'tcx> ThirBuildCx<'tcx> {
                     // Create a call to the breakpoint function (now a regular function, not an intrinsic)
                     let breakpoint_fn_ty = self.tcx.type_of(err_breakpoint_def_id).skip_binder();
                     
+                    // Create a span that allows the unstable feature  
+                    use rustc_span::hygiene::DesugaringKind;
+                    use std::sync::Arc;
+                    let allowed_features = Arc::from([rustc_span::sym::result_err_breakpoint]);
+                    let special_span = self.tcx.with_stable_hashing_context(|hcx| {
+                        span.mark_with_reason(
+                            Some(allowed_features), 
+                            DesugaringKind::QuestionMark,
+                            self.tcx.sess.edition(),
+                            hcx
+                        )
+                    });
+                    
                     // Create the function path expression
                     let fun_expr_id = self.thir.exprs.push(Expr {
                         temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
                         ty: breakpoint_fn_ty,
-                        span,
+                        span: special_span,
                         kind: ExprKind::ZstLiteral {
                             user_ty: None,
                         },
@@ -281,7 +294,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                     let breakpoint_call_id = self.thir.exprs.push(Expr {
                         temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
                         ty: self.tcx.types.unit,
-                        span,
+                        span: special_span,
                         kind: ExprKind::Call {
                             ty: breakpoint_fn_ty,
                             fun: fun_expr_id,
@@ -298,7 +311,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                             local_id: hir_id.local_id, 
                             data: rustc_middle::middle::region::ScopeData::Node 
                         },
-                        span,
+                        span: special_span,
                         stmts: Box::new([
                             self.thir.stmts.push(Stmt {
                                 kind: StmtKind::Expr {
