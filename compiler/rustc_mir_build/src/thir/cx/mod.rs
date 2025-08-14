@@ -228,24 +228,6 @@ impl<'tcx> ThirBuildCx<'tcx> {
             return adt_expr;
         }
 
-        // Only inject breakpoint in the local crate (user's code), not dependencies
-        // This avoids const stability issues in external crates and focuses on debugging user code
-        if self.body_owner.krate != rustc_hir::def_id::LOCAL_CRATE {
-            return adt_expr;
-        }
-        
-        // Additional safety check: don't inject in crates that don't have the core_intrinsics feature
-        // This prevents issues with external crates that might be using Err in const contexts
-        let crate_name = self.tcx.crate_name(self.body_owner.krate);
-        if crate_name.as_str().starts_with("rustc-") || 
-           crate_name.as_str().contains("literal") ||
-           crate_name.as_str() == "compiler_builtins" ||
-           crate_name.as_str() == "std" ||
-           crate_name.as_str() == "core" ||
-           crate_name.as_str() == "alloc" {
-            return adt_expr;
-        }
-
         // Check if this is the Result::Err variant
         if let Some(result_err_variant) = self.tcx.lang_items().result_err_variant() {
             let err_def_id = adt_def.variant(variant_index).def_id;
