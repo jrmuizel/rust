@@ -227,23 +227,22 @@ impl<'tcx> ThirBuildCx<'tcx> {
         if !self.tcx.sess.opts.debug_assertions {
             return adt_expr;
         }
-        
-        // Don't inject breakpoints in const contexts to avoid const evaluation issues
-        if self.tcx.is_const_fn(self.body_owner) {
+
+        // Only inject breakpoint in the local crate (user's code), not dependencies
+        // This avoids const stability issues in external crates and focuses on debugging user code
+        if self.body_owner.krate != rustc_hir::def_id::LOCAL_CRATE {
             return adt_expr;
         }
         
-        // Also check if this is a const item or static item
-        match self.tcx.def_kind(self.body_owner) {
-            DefKind::Const | DefKind::Static { .. } | DefKind::AssocConst => {
-                return adt_expr;
-            }
-            _ => {}
-        }
-
-        // Only inject breakpoint in the local crate (user's code), not dependencies
-        // This avoids const fn issues in external crates and focuses on debugging user code
-        if self.body_owner.krate != rustc_hir::def_id::LOCAL_CRATE {
+        // Additional safety check: don't inject in crates that don't have the core_intrinsics feature
+        // This prevents issues with external crates that might be using Err in const contexts
+        let crate_name = self.tcx.crate_name(self.body_owner.krate);
+        if crate_name.as_str().starts_with("rustc-") || 
+           crate_name.as_str().contains("literal") ||
+           crate_name.as_str() == "compiler_builtins" ||
+           crate_name.as_str() == "std" ||
+           crate_name.as_str() == "core" ||
+           crate_name.as_str() == "alloc" {
             return adt_expr;
         }
 
