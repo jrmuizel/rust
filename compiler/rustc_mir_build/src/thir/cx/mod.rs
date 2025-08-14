@@ -264,10 +264,10 @@ impl<'tcx> ThirBuildCx<'tcx> {
                         kind: adt_expr,
                     });
 
-                    // Create a call to the breakpoint function
+                    // Create a call to the breakpoint function (now a regular function, not an intrinsic)
                     let breakpoint_fn_ty = self.tcx.type_of(err_breakpoint_def_id).skip_binder();
                     
-                    // First create the function expression
+                    // Create the function path expression
                     let fun_expr_id = self.thir.exprs.push(Expr {
                         temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
                         ty: breakpoint_fn_ty,
