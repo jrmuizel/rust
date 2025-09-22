@@ -233,11 +233,13 @@ impl<'tcx> ThirBuildCx<'tcx> {
             let err_def_id = adt_def.variant(variant_index).def_id;
             if err_def_id == result_err_variant {
                 // Get the err_breakpoint intrinsic
-                if let Some(err_breakpoint_def_id) = self.tcx.get_diagnostic_item(rustc_span::sym::err_breakpoint) {
+                if let Some(err_breakpoint_def_id) =
+                    self.tcx.get_diagnostic_item(rustc_span::sym::err_breakpoint)
+                {
                     // Get proper temp lifetime info
                     let (temp_lifetime, backwards_incompatible) =
                         self.rvalue_scopes.temporary_scope(self.region_scope_tree, hir_id.local_id);
-                    
+
                     // Create the ADT expression first
                     let adt_expr_id = self.thir.exprs.push(Expr {
                         temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
@@ -248,30 +250,29 @@ impl<'tcx> ThirBuildCx<'tcx> {
 
                     // Create a call to the breakpoint function (now a regular function, not an intrinsic)
                     let breakpoint_fn_ty = self.tcx.type_of(err_breakpoint_def_id).skip_binder();
-                    
-                    // Create a span that allows the unstable feature  
-                    use rustc_span::hygiene::DesugaringKind;
+
+                    // Create a span that allows the unstable feature
                     use std::sync::Arc;
+
+                    use rustc_span::hygiene::DesugaringKind;
                     let allowed_features = Arc::from([rustc_span::sym::result_err_breakpoint]);
                     let special_span = self.tcx.with_stable_hashing_context(|hcx| {
                         span.mark_with_reason(
-                            Some(allowed_features), 
+                            Some(allowed_features),
                             DesugaringKind::QuestionMark,
                             self.tcx.sess.edition(),
-                            hcx
+                            hcx,
                         )
                     });
-                    
+
                     // Create the function path expression
                     let fun_expr_id = self.thir.exprs.push(Expr {
                         temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
                         ty: breakpoint_fn_ty,
                         span: special_span,
-                        kind: ExprKind::ZstLiteral {
-                            user_ty: None,
-                        },
+                        kind: ExprKind::ZstLiteral { user_ty: None },
                     });
-                    
+
                     // Then create the call expression
                     let breakpoint_call_id = self.thir.exprs.push(Expr {
                         temp_lifetime: TempLifetime { temp_lifetime, backwards_incompatible },
@@ -289,22 +290,20 @@ impl<'tcx> ThirBuildCx<'tcx> {
                     // Create a block that calls the breakpoint and then evaluates to the ADT
                     let block_id = self.thir.blocks.push(Block {
                         targeted_by_break: false,
-                        region_scope: rustc_middle::middle::region::Scope { 
-                            local_id: hir_id.local_id, 
-                            data: rustc_middle::middle::region::ScopeData::Node 
+                        region_scope: rustc_middle::middle::region::Scope {
+                            local_id: hir_id.local_id,
+                            data: rustc_middle::middle::region::ScopeData::Node,
                         },
                         span: special_span,
-                        stmts: Box::new([
-                            self.thir.stmts.push(Stmt {
-                                kind: StmtKind::Expr {
-                                    scope: rustc_middle::middle::region::Scope { 
-                                        local_id: hir_id.local_id, 
-                                        data: rustc_middle::middle::region::ScopeData::Node 
-                                    },
-                                    expr: breakpoint_call_id,
+                        stmts: Box::new([self.thir.stmts.push(Stmt {
+                            kind: StmtKind::Expr {
+                                scope: rustc_middle::middle::region::Scope {
+                                    local_id: hir_id.local_id,
+                                    data: rustc_middle::middle::region::ScopeData::Node,
                                 },
-                            })
-                        ]),
+                                expr: breakpoint_call_id,
+                            },
+                        })]),
                         expr: Some(adt_expr_id),
                         safety_mode: BlockSafety::Safe,
                     });

@@ -1867,7 +1867,7 @@ const fn unwrap_failed<T>(_msg: &str, _error: &T) -> ! {
 /// A non-inlined function that is called when an `Err` variant is constructed in debug builds.
 /// This provides a convenient place for debuggers to set breakpoints to catch error creation.
 ///
-/// This function is intentionally separate and marked with `#[inline(never)]` to ensure 
+/// This function is intentionally separate and marked with `#[inline(never)]` to ensure
 /// it cannot be inlined away by optimizations, providing a stable breakpoint target.
 /// It does nothing at runtime except provide a debugging opportunity.
 ///

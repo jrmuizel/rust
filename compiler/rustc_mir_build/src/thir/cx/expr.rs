@@ -450,7 +450,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                                 expr: self.mirror_expr(e),
                             })
                             .collect();
-                        
+
                         let adt_expr = ExprKind::Adt(Box::new(AdtExpr {
                             adt_def,
                             args: node_args,
@@ -459,9 +459,16 @@ impl<'tcx> ThirBuildCx<'tcx> {
                             user_ty,
                             base: AdtExprBase::None,
                         }));
-                        
+
                         // Wrap with breakpoint call if this is a Result::Err construction
-                        self.maybe_wrap_err_with_breakpoint(adt_expr, adt_def, index, expr.span, expr_ty, expr.hir_id)
+                        self.maybe_wrap_err_with_breakpoint(
+                            adt_expr,
+                            adt_def,
+                            index,
+                            expr.span,
+                            expr_ty,
+                            expr.hir_id,
+                        )
                     } else {
                         ExprKind::Call {
                             ty: self.typeck_results.node_type(fun.hir_id),
@@ -678,7 +685,7 @@ impl<'tcx> ThirBuildCx<'tcx> {
                                 let user_ty =
                                     user_provided_types.get(expr.hir_id).copied().map(Box::new);
                                 debug!("make_mirror_unadjusted: (variant) user_ty={:?}", user_ty);
-                                
+
                                 let adt_expr = ExprKind::Adt(Box::new(AdtExpr {
                                     adt_def: *adt,
                                     variant_index: index,
@@ -700,9 +707,16 @@ impl<'tcx> ThirBuildCx<'tcx> {
                                         hir::StructTailExpr::None => AdtExprBase::None,
                                     },
                                 }));
-                                
+
                                 // Wrap with breakpoint call if this is a Result::Err construction
-                                self.maybe_wrap_err_with_breakpoint(adt_expr, *adt, index, expr.span, expr_ty, expr.hir_id)
+                                self.maybe_wrap_err_with_breakpoint(
+                                    adt_expr,
+                                    *adt,
+                                    index,
+                                    expr.span,
+                                    expr_ty,
+                                    expr.hir_id,
+                                )
                             }
                             _ => {
                                 span_bug!(expr.span, "unexpected res: {:?}", res);
