@@ -96,6 +96,55 @@ fn make_mir_scope<'ll, 'tcx>(
         return;
     };
 
+    // Check if this scope represents a macro expansion that should be shown
+    // as an inline function in debug info
+    if let Some(ref macro_info) = scope_data.macro_expansion {
+        use super::metadata::create_macro_di_subprogram;
+
+        // Skip if spans are dummy/invalid - can't create debug info for these
+        if macro_info.def_site.is_dummy() || macro_info.call_site.is_dummy() {
+            // Fall through to regular scope handling
+        } else {
+            // Step 1: Create the synthetic macro function DISubprogram
+            let macro_fn_scope = create_macro_di_subprogram(cx, macro_info);
+
+            // Step 2: Create a DILocation for the macro call site
+            // This becomes the inlinedAt location
+            let call_site_location = cx.dbg_loc(
+                parent_scope.dbg_scope,
+                parent_scope.inlined_at,
+                macro_info.call_site,
+            );
+
+            // Step 3: Get file and location for the expanded macro content
+            let loc = cx.lookup_debug_loc(scope_data.span.lo());
+            let file_metadata = file_metadata(cx, &loc.file);
+
+            // Step 4: Create a lexical block for the macro expansion content
+            // This block is "inside" the macro function
+            let macro_expansion_scope = unsafe {
+                llvm::LLVMDIBuilderCreateLexicalBlock(
+                    DIB(cx),
+                    macro_fn_scope,      // parent: the synthetic macro function
+                    file_metadata,
+                    loc.line,
+                    loc.col,
+                )
+            };
+
+            // Step 5: Store the scope with inlinedAt set
+            debug_context.scopes[scope] = DebugScope {
+                dbg_scope: macro_expansion_scope,
+                inlined_at: Some(call_site_location),  // This makes it appear inlined
+                file_start_pos: loc.file.start_pos,
+                file_end_pos: loc.file.end_position(),
+            };
+
+            instantiated.insert(scope);
+            return;
+        }
+    }
+
     if let Some(vars) = variables
         && !vars.contains(scope)
         && scope_data.inlined.is_none()

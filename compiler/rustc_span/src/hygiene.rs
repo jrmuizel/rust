@@ -1116,6 +1116,26 @@ impl ExpnData {
         matches!(self.kind, ExpnKind::Root)
     }
 
+    /// Extract debug information for macro expansions.
+    /// Returns `None` for non-macro expansions (desugarings, AST passes, etc.)
+    /// or if `collapse_debuginfo` is set.
+    pub fn macro_debug_info(&self) -> Option<MacroDebugInfo> {
+        // Don't create debug info for collapsed macros
+        if self.collapse_debuginfo {
+            return None;
+        }
+
+        match &self.kind {
+            ExpnKind::Macro(macro_kind, name) => Some(MacroDebugInfo {
+                name: *name,
+                kind: *macro_kind,
+                call_site: self.call_site,
+                def_site: self.def_site,
+            }),
+            _ => None,
+        }
+    }
+
     #[inline]
     fn hash_expn(&self, ctx: &mut impl HashStableContext) -> Hash64 {
         let mut hasher = StableHasher::new();
@@ -1186,6 +1206,20 @@ impl MacroKind {
             _ => "a",
         }
     }
+}
+
+/// Debug information for a macro expansion, used for generating inline function
+/// representations in DWARF debug info.
+#[derive(Clone, Copy, Debug)]
+pub struct MacroDebugInfo {
+    /// The name of the macro (e.g., "println" for `println!`)
+    pub name: Symbol,
+    /// The kind of macro (Bang, Attr, or Derive)
+    pub kind: MacroKind,
+    /// The location where the macro was invoked
+    pub call_site: Span,
+    /// The location where the macro is defined
+    pub def_site: Span,
 }
 
 /// The kind of AST transform.

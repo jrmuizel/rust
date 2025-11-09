@@ -1472,9 +1472,53 @@ pub struct SourceScopeData<'tcx> {
     /// until a scope with `inlined: Some(...)` is found.
     pub inlined_parent_scope: Option<SourceScope>,
 
+    /// Information about macro expansion for debug info.
+    /// This is set when the scope's span originates from a macro expansion
+    /// and we want to represent it as an inlined function in debug info.
+    pub macro_expansion: Option<MacroExpansionInfo>,
+
     /// Crate-local information for this source scope, that can't (and
     /// needn't) be tracked across crates.
     pub local_data: ClearCrossCrate<SourceScopeLocalData>,
+}
+
+/// Information about a macro expansion for debug info generation.
+/// Used to represent macro expansions as inline functions in DWARF.
+#[derive(Clone, Copy, Debug, TyEncodable, TyDecodable, HashStable)]
+pub struct MacroExpansionInfo {
+    /// The name of the macro (e.g., "println" for `println!`)
+    pub macro_name: Symbol,
+    /// The kind of macro (Bang, Attr, Derive)
+    pub macro_kind: rustc_span::hygiene::MacroKind,
+    /// The location where the macro was invoked
+    pub call_site: Span,
+    /// The location where the macro is defined (for linking to source)
+    pub def_site: Span,
+}
+
+// Manual implementation since MacroExpansionInfo doesn't contain any types
+// that need folding or visiting - it only contains Symbols and Spans
+impl<'tcx> rustc_type_ir::TypeFoldable<TyCtxt<'tcx>> for MacroExpansionInfo {
+    fn try_fold_with<F: rustc_type_ir::FallibleTypeFolder<TyCtxt<'tcx>>>(
+        self,
+        _folder: &mut F,
+    ) -> Result<Self, F::Error> {
+        Ok(self)
+    }
+
+    fn fold_with<F: rustc_type_ir::TypeFolder<TyCtxt<'tcx>>>(self, _folder: &mut F) -> Self {
+        self
+    }
+}
+
+impl<'tcx> rustc_type_ir::TypeVisitable<TyCtxt<'tcx>> for MacroExpansionInfo {
+    fn visit_with<V: rustc_type_ir::TypeVisitor<TyCtxt<'tcx>>>(
+        &self,
+        _visitor: &mut V,
+    ) -> V::Result {
+        use rustc_type_ir::VisitorResult;
+        V::Result::output()
+    }
 }
 
 #[derive(Clone, Debug, TyEncodable, TyDecodable, HashStable)]
@@ -1710,7 +1754,7 @@ mod size_asserts {
     // tidy-alphabetical-start
     static_assert_size!(BasicBlockData<'_>, 128);
     static_assert_size!(LocalDecl<'_>, 40);
-    static_assert_size!(SourceScopeData<'_>, 64);
+    static_assert_size!(SourceScopeData<'_>, 88);
     static_assert_size!(Statement<'_>, 32);
     static_assert_size!(Terminator<'_>, 96);
     static_assert_size!(VarDebugInfo<'_>, 88);

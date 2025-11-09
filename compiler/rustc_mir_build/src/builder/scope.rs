@@ -1330,11 +1330,29 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
                 self.source_scopes[parent].local_data.as_ref().unwrap_crate_local().lint_root
             },
         };
+
+        // Extract macro expansion info for debug info generation
+        // Only populate this when FULL debug info is enabled
+        // (not for line-tables-only, as that doesn't include inline info)
+        let macro_expansion = if self.tcx.sess.opts.debuginfo == rustc_session::config::DebugInfo::Full {
+            span.macro_expansion_info().map(|info| {
+                rustc_middle::mir::MacroExpansionInfo {
+                    macro_name: info.name,
+                    macro_kind: info.kind,
+                    call_site: info.call_site,
+                    def_site: info.def_site,
+                }
+            })
+        } else {
+            None
+        };
+
         self.source_scopes.push(SourceScopeData {
             span,
             parent_scope: Some(parent),
             inlined: None,
             inlined_parent_scope: None,
+            macro_expansion,
             local_data: ClearCrossCrate::Set(scope_local_data),
         })
     }

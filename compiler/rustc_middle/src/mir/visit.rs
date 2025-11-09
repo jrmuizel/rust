@@ -327,6 +327,7 @@ macro_rules! make_mir_visitor {
                     parent_scope,
                     inlined,
                     inlined_parent_scope,
+                    macro_expansion: _,
                     local_data: _,
                 } = scope_data;
 

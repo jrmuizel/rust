@@ -40,7 +40,7 @@ use crate::debuginfo::utils::{WidePtrKind, wide_pointer_kind};
 use crate::llvm;
 use crate::llvm::debuginfo::{
     DIBasicType, DIBuilder, DICompositeType, DIDescriptor, DIFile, DIFlags, DILexicalBlock,
-    DIScope, DIType, DebugEmissionKind, DebugNameTableKind,
+    DISPFlags, DIScope, DIType, DebugEmissionKind, DebugNameTableKind,
 };
 use crate::value::Value;
 
@@ -346,6 +346,59 @@ pub(super) fn create_subroutine_type<'ll>(
     signature: &'ll DICompositeType,
 ) -> &'ll DICompositeType {
     unsafe { llvm::LLVMRustDIBuilderCreateSubroutineType(DIB(cx), signature) }
+}
+
+/// Create a synthetic DISubprogram representing a macro for debug info purposes.
+/// This function doesn't correspond to any actual compiled code, but allows
+/// debuggers to display macro expansions as inlined function calls.
+pub(crate) fn create_macro_di_subprogram<'ll, 'tcx>(
+    cx: &CodegenCx<'ll, 'tcx>,
+    macro_info: &rustc_middle::mir::MacroExpansionInfo,
+) -> &'ll DIScope {
+    use rustc_span::hygiene::MacroKind;
+
+    // Format the macro name based on its kind
+    let display_name = match macro_info.macro_kind {
+        MacroKind::Bang => format!("{}!", macro_info.macro_name),
+        MacroKind::Attr => format!("#[{}]", macro_info.macro_name),
+        MacroKind::Derive => format!("#[derive({})]", macro_info.macro_name),
+    };
+
+    // Get file and location for the macro definition
+    let def_loc = cx.lookup_debug_loc(macro_info.def_site.lo());
+    let def_file = file_metadata(cx, &def_loc.file);
+
+    // Create a simple void->void subroutine type for the macro
+    // Use an empty array for no parameters
+    let empty_array = create_DIArray(DIB(cx), &[]);
+    let function_type = unsafe {
+        llvm::LLVMRustDIBuilderCreateSubroutineType(DIB(cx), empty_array)
+    };
+
+    // Use the display name for both the function name and linkage name
+    let linkage_name = display_name.clone();
+
+    // Create a DISubprogram with no actual implementation
+    // This is marked as a declaration (not a definition)
+    unsafe {
+        llvm::LLVMRustDIBuilderCreateFunction(
+            DIB(cx),
+            def_file,                              // containing_scope: file where macro is defined
+            display_name.as_c_char_ptr(),          // name
+            display_name.len(),
+            linkage_name.as_c_char_ptr(),          // linkage_name
+            linkage_name.len(),
+            def_file,                              // file
+            def_loc.line,                          // line_no
+            function_type,                         // function_type
+            def_loc.line,                          // scope_line
+            DIFlags::FlagZero,                     // flags
+            DISPFlags::SPFlagZero,                 // spflags (not a definition, not optimized)
+            None,                                  // maybe_definition_llfn
+            empty_array,                           // template_parameters
+            None,                                  // decl
+        )
+    }
 }
 
 /// Create debuginfo for `dyn SomeTrait` types. Currently these are empty structs

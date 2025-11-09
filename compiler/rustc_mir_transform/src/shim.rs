@@ -407,6 +407,7 @@ fn new_body<'tcx>(
                 parent_scope: None,
                 inlined: None,
                 inlined_parent_scope: None,
+                macro_expansion: None,
                 local_data: ClearCrossCrate::Clear,
             },
             1,
