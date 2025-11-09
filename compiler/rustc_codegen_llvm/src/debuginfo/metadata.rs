@@ -378,8 +378,13 @@ pub(crate) fn create_macro_di_subprogram<'ll, 'tcx>(
     // Use the display name for both the function name and linkage name
     let linkage_name = display_name.clone();
 
-    // Create a DISubprogram with no actual implementation
-    // This is marked as a declaration (not a definition)
+    // Create a DISubprogram for the macro
+    // Key insight: We mark this as SPFlagDefinition even though there's no actual
+    // LLVM function. This allows LLVM to properly process inline debug info that
+    // references this DISubprogram through inlinedAt.
+    // We also mark it as LocalToUnit since macros are not visible across compilation units.
+    let spflags = DISPFlags::SPFlagDefinition | DISPFlags::SPFlagLocalToUnit;
+
     unsafe {
         llvm::LLVMRustDIBuilderCreateFunction(
             DIB(cx),
@@ -393,8 +398,8 @@ pub(crate) fn create_macro_di_subprogram<'ll, 'tcx>(
             function_type,                         // function_type
             def_loc.line,                          // scope_line
             DIFlags::FlagZero,                     // flags
-            DISPFlags::SPFlagZero,                 // spflags (not a definition, not optimized)
-            None,                                  // maybe_definition_llfn
+            spflags,                               // spflags: Mark as definition and local to unit
+            None,                                  // maybe_definition_llfn (no actual function)
             empty_array,                           // template_parameters
             None,                                  // decl
         )
