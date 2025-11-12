@@ -1336,11 +1336,21 @@ impl<'a, 'tcx> Builder<'a, 'tcx> {
         // (not for line-tables-only, as that doesn't include inline info)
         let macro_expansion = if self.tcx.sess.opts.debuginfo == rustc_session::config::DebugInfo::Full {
             span.macro_expansion_info().map(|info| {
+                // For cross-crate macros, the def_site might be a dummy span.
+                // In that case, query the actual def_span from TyCtxt using macro_def_id.
+                let def_site = if info.def_site.is_dummy() && info.macro_def_id.is_some() {
+                    let macro_def_id = info.macro_def_id.unwrap();
+                    self.tcx.def_span(macro_def_id)
+                } else {
+                    info.def_site
+                };
+
                 rustc_middle::mir::MacroExpansionInfo {
                     macro_name: info.name,
                     macro_kind: info.kind,
                     call_site: info.call_site,
-                    def_site: info.def_site,
+                    def_site,
+                    macro_def_id: info.macro_def_id,
                 }
             })
         } else {

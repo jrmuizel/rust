@@ -916,7 +916,7 @@ impl SyntaxExtension {
         #[rustfmt::skip]
         let collapse_table = [
             [false, false, false, false],
-            [false, ext,   ext,   true],
+            [false, false, ext,   true],
             [false, ext,   ext,   true],
             [true,  true,  true,  true],
         ];

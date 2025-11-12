@@ -1131,6 +1131,7 @@ impl ExpnData {
                 kind: *macro_kind,
                 call_site: self.call_site,
                 def_site: self.def_site,
+                macro_def_id: self.macro_def_id,
             }),
             _ => None,
         }
@@ -1220,6 +1221,8 @@ pub struct MacroDebugInfo {
     pub call_site: Span,
     /// The location where the macro is defined
     pub def_site: Span,
+    /// The DefId of the macro definition (for querying additional info)
+    pub macro_def_id: Option<DefId>,
 }
 
 /// The kind of AST transform.

@@ -1494,6 +1494,8 @@ pub struct MacroExpansionInfo {
     pub call_site: Span,
     /// The location where the macro is defined (for linking to source)
     pub def_site: Span,
+    /// The DefId of the macro definition (for querying correct def_span for cross-crate macros)
+    pub macro_def_id: Option<DefId>,
 }
 
 // Manual implementation since MacroExpansionInfo doesn't contain any types
@@ -1754,7 +1756,7 @@ mod size_asserts {
     // tidy-alphabetical-start
     static_assert_size!(BasicBlockData<'_>, 128);
     static_assert_size!(LocalDecl<'_>, 40);
-    static_assert_size!(SourceScopeData<'_>, 88);
+    static_assert_size!(SourceScopeData<'_>, 96);
     static_assert_size!(Statement<'_>, 32);
     static_assert_size!(Terminator<'_>, 96);
     static_assert_size!(VarDebugInfo<'_>, 88);
